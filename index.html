@@ -42,9 +42,18 @@
     <img class="esfera" src="img/ui/esfera.png" alt="" onerror="this.hidden = true">
   </main>
 
-  <!-- Pantalla 3: bienvenida (pendiente de diseñar) -->
+  <!-- Pantalla 3: bienvenida con avatar -->
   <main class="pantalla centrada" id="bienvenida" hidden>
-    <h1 class="titulo">Bienvenida, <span id="nombre-amigo">Nombre</span></h1>
+    <h1 class="titulo"><span id="saludo">Bienvenida</span>, <span id="nombre-amigo">Nombre</span></h1>
+
+    <div class="avatar">
+      <img id="avatar-img" alt="" onerror="this.hidden = true">
+    </div>
+
+    <button class="siguiente" id="btn-bienvenida" type="button">
+      <span>Siguiente</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z"/></svg>
+    </button>
   </main>
 
   <script src="main.js"></script>

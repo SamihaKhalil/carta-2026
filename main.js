@@ -89,6 +89,7 @@ for (let i = 0; i < 14; i++) {
 
 /* ---------- Pantallas ---------- */
 function mostrarPantalla(id) {
+  if (!document.getElementById(id)) return; // pantalla aún no creada
   document.querySelectorAll(".pantalla").forEach((p) => { p.hidden = p.id !== id; });
   window.scrollTo(0, 0);
 }
@@ -111,12 +112,12 @@ async function sha256(texto) {
 
 window.generarHash = (codigo) => sha256(SAL + normalizar(codigo));
 
-
+// saludo: "Bienvenida", "Bienvenido" o "Bienvenide", según corresponda
 const AMIGOS = {
-  '8424af34193c483bcc87d8754201b108713dddb3e37956f90384ffede2db086f': { id: "amigo1", nombre: "Ari" },
-  'c680ebb1d548a93405ca2bfcbd9159058533f016bf7fb4f7f5f5d7f615cebbd8': { id: "amigo2", nombre: "Santi" },
-  '1c63d9cebd9b13fe730e32e0b150de4c6c9e9bf8cf50e6f8af4b81e2f6fd5ab6': { id: "amigo3", nombre: "Uri" },
-  '9d833ca9bca67961964ca8e8db49706b7d737a4aa8c850e40da314c581cb7f0b': { id: "amigo4", nombre: "Mami" },
+  "8424af34193c483bcc87d8754201b108713dddb3e37956f90384ffede2db086f": { id: "amigo1", nombre: "Ari", saludo: "Bienvenida" },
+  "c680ebb1d548a93405ca2bfcbd9159058533f016bf7fb4f7f5f5d7f615cebbd8": { id: "amigo2", nombre: "Santi", saludo: "Bienvenido" },
+  "1c63d9cebd9b13fe730e32e0b150de4c6c9e9bf8cf50e6f8af4b81e2f6fd5ab6": { id: "amigo3", nombre: "Uri", saludo: "Bienvenida" },
+  "9d833ca9bca67961964ca8e8db49706b7d737a4aa8c850e40da314c581cb7f0b": { id: "amigo4", nombre: "Mami", saludo: "Bienvenida" },
 };
 
 const formCodigo = document.getElementById("form-codigo");
@@ -137,7 +138,15 @@ formCodigo.addEventListener("submit", async (e) => {
   }
 
   sessionStorage.setItem("amigo", amigo.id);
+  document.getElementById("saludo").textContent = amigo.saludo;
   document.getElementById("nombre-amigo").textContent = amigo.nombre;
+  const avatar = document.getElementById("avatar-img");
+  avatar.hidden = false;
+  avatar.src = `img/avatares/${amigo.id}.png`;
   inputCodigo.value = "";
   mostrarPantalla("bienvenida");
+});
+
+document.getElementById("btn-bienvenida").addEventListener("click", () => {
+  mostrarPantalla("carta"); // pantalla de la carta (pendiente)
 });
