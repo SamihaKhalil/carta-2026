@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Una carta para ti</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playball&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="fondo" aria-hidden="true"></div>
+
+  <main class="pantalla" id="intro">
+    <h1 class="titulo">12 meses han pasado…</h1>
+
+    <section class="meses" id="meses" aria-label="Meses de 2026"></section>
+
+    <button class="siguiente" id="btn-siguiente" type="button">
+      <span>Siguiente</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z"/></svg>
+    </button>
+  </main>
+
+  <!-- Pantalla 2: código -->
+  <main class="pantalla centrada" id="codigo" hidden>
+    <h1 class="titulo">Ingresa tu clave secreta para recibir algo…</h1>
+
+    <form class="caja-codigo" id="form-codigo" autocomplete="off">
+      <img class="mono" src="img/ui/mono.png" alt="" onerror="this.hidden = true">
+      <input id="input-codigo" type="text" placeholder="Escribe aquí…"
+             aria-label="Clave secreta" autocapitalize="none" spellcheck="false">
+      <p class="error" id="error-codigo" role="alert"></p>
+
+      <button class="siguiente" type="submit">
+        <span>Siguiente</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z"/></svg>
+      </button>
+    </form>
+
+    <img class="esfera" src="img/ui/esfera.png" alt="" onerror="this.hidden = true">
+  </main>
+
+  <!-- Pantalla 3: bienvenida (pendiente de diseñar) -->
+  <main class="pantalla centrada" id="bienvenida" hidden>
+    <h1 class="titulo">Bienvenida, <span id="nombre-amigo">Nombre</span></h1>
+  </main>
+
+  <script src="main.js"></script>
+</body>
+</html>
