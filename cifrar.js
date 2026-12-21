@@ -7,12 +7,27 @@
    (PBKDF2). Sin el código, el contenido es ilegible. */
 const fs = require("fs");
 const crypto = require("crypto");
+const path = require("path");
 
 const ITERACIONES = 200000; // más iteraciones = más difícil adivinar, pero más lento en celulares
 const origen = process.argv[2] || "privado/cartas-privadas.json";
 
 const normalizar = (t) =>
   t.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+const TIPOS = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
+
+// Lee todas las imágenes de una carpeta y las convierte a "data:...;base64,..."
+function leerFotos(carpeta, pies = {}) {
+  const archivos = fs.readdirSync(carpeta)
+    .filter((a) => TIPOS[path.extname(a).toLowerCase()])
+    .sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
+  if (archivos.length === 0) throw new Error(`No hay imágenes en ${carpeta}`);
+  return archivos.map((a) => ({
+    src: `data:${TIPOS[path.extname(a).toLowerCase()]};base64,${fs.readFileSync(path.join(carpeta, a), "base64")}`,
+    pie: pies[a] || "",
+  }));
+}
 
 const cartas = JSON.parse(fs.readFileSync(origen, "utf8"));
 const salida = {};
@@ -34,11 +49,18 @@ for (const [id, { codigo, ...contenido }] of Object.entries(cartas)) {
     console.warn(`⚠ ${id}: código corto (${clave.length} caracteres), conviene que tenga 8 o más`);
   }
 
+  // "carpetaFotos" es opcional: sus imágenes se cifran dentro de la carta
+  const { carpetaFotos, pies, ...carta } = contenido;
+  if (carpetaFotos) {
+    carta.fotos = [...(carta.fotos || []), ...leerFotos(carpetaFotos, pies)];
+    console.log(`  ${id}: ${carta.fotos.length} fotos`);
+  }
+
   const salt = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
   const llave = crypto.pbkdf2Sync(clave, salt, ITERACIONES, 32, "sha256");
   const cifrador = crypto.createCipheriv("aes-256-gcm", llave, iv);
-  const texto = JSON.stringify({ id, ...contenido });
+  const texto = JSON.stringify({ id, ...carta });
   const datos = Buffer.concat([cifrador.update(texto, "utf8"), cifrador.final(), cifrador.getAuthTag()]);
 
   salida[id] = {
@@ -54,4 +76,5 @@ fs.writeFileSync(
     `const ITERACIONES = ${ITERACIONES};\n` +
     `const CARTAS_CIFRADAS = ${JSON.stringify(salida, null, 2)};\n`
 );
-console.log(`✓ cartas.js generado con ${Object.keys(salida).length} cartas cifradas`);
+const mb = (fs.statSync("cartas.js").size / 1e6).toFixed(1);
+console.log(`✓ cartas.js generado con ${Object.keys(salida).length} cartas cifradas (${mb} MB)`);
