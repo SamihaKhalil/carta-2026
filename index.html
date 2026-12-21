@@ -10,7 +10,9 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="fondo" aria-hidden="true"></div>
+  <div id="fondo" aria-hidden="true">
+    <div id="decor" hidden></div>
+  </div>
 
   <main class="pantalla" id="intro">
     <h1 class="titulo">12 meses han pasado…</h1>
@@ -56,6 +58,39 @@
     </button>
   </main>
 
+  <!-- Pantalla 4: sobre -->
+  <main class="pantalla centrada" id="sobre" hidden>
+    <h1 class="titulo">Abre el mensaje para ti…</h1>
+    <button class="sobre" id="btn-sobre" type="button" aria-label="Abrir el sobre">
+      <img src="img/ui/sobre.png" alt="" onerror="this.hidden = true">
+    </button>
+  </main>
+
+  <!-- Pantalla 5: carta -->
+  <main class="pantalla" id="carta" hidden>
+    <article class="papel">
+      <div id="texto-carta"></div>
+
+      <div class="cierre">
+        <img class="retrato" id="retrato" alt="" onerror="this.hidden = true">
+        <button class="carpeta" id="btn-carpeta" type="button" aria-label="Abrir la carpeta de recuerdos">
+          <img src="img/ui/carpeta.png" alt="" onerror="this.hidden = true">
+          <span>Memorias</span>
+        </button>
+      </div>
+    </article>
+  </main>
+
+  <dialog class="memorias" id="dialogo-memorias">
+    <form method="dialog"><button class="cerrar" aria-label="Cerrar">Cerrar ✕</button></form>
+    <h2>Memorias</h2>
+    <div class="galeria" id="galeria"></div>
+  </dialog>
+
+  <audio id="musica" loop preload="none"></audio>
+  <button class="btn-musica" id="btn-musica" type="button" aria-label="Pausar música" aria-pressed="true" hidden>♪</button>
+
+  <script src="cartas.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

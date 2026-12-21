@@ -90,35 +90,38 @@ for (let i = 0; i < 14; i++) {
 /* ---------- Pantallas ---------- */
 function mostrarPantalla(id) {
   if (!document.getElementById(id)) return; // pantalla aún no creada
+  document.getElementById("decor").hidden = id !== "carta";
   document.querySelectorAll(".pantalla").forEach((p) => { p.hidden = p.id !== id; });
   window.scrollTo(0, 0);
 }
 
 /* ---------- Código secreto ----------
-   Solo guardamos el hash (SHA-256) de cada código, no el código en sí.
-   Para generar el hash de un código nuevo, abre la consola del navegador y escribe:
-       await generarHash("micodigo")
-   y pega el resultado como llave en AMIGOS. */
-const SAL = "carta2026:";
-
+   Las cartas están cifradas en cartas.js (CARTAS_CIFRADAS). El código que escribe
+   la persona es la clave: si descifra alguna carta, esa es la suya. No hay lista de
+   códigos ni de hashes en ningún lado. Para cambiar contenido o códigos, edita
+   privado/cartas-privadas.json y corre "node cifrar.js". */
 const normalizar = (t) =>
   t.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-async function sha256(texto) {
-  const datos = new TextEncoder().encode(texto);
-  const hash = await crypto.subtle.digest("SHA-256", datos);
-  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const deBase64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+async function descifrar(codigo, { salt, iv, datos }) {
+  try {
+    const material = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(normalizar(codigo)), "PBKDF2", false, ["deriveKey"]
+    );
+    const llave = await crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: deBase64(salt), iterations: ITERACIONES, hash: "SHA-256" },
+      material, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
+    );
+    const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deBase64(iv) }, llave, deBase64(datos));
+    return JSON.parse(new TextDecoder().decode(plano));
+  } catch {
+    return null; // código incorrecto (o navegador sin soporte)
+  }
 }
 
-window.generarHash = (codigo) => sha256(SAL + normalizar(codigo));
-
-// saludo: "Bienvenida", "Bienvenido" o "Bienvenide", según corresponda
-const AMIGOS = {
-  "8424af34193c483bcc87d8754201b108713dddb3e37956f90384ffede2db086f": { id: "amigo1", nombre: "Ari", saludo: "Bienvenida" },
-  "c680ebb1d548a93405ca2bfcbd9159058533f016bf7fb4f7f5f5d7f615cebbd8": { id: "amigo2", nombre: "Santi", saludo: "Bienvenido" },
-  "1c63d9cebd9b13fe730e32e0b150de4c6c9e9bf8cf50e6f8af4b81e2f6fd5ab6": { id: "amigo3", nombre: "Uri", saludo: "Bienvenida" },
-  "9d833ca9bca67961964ca8e8db49706b7d737a4aa8c850e40da314c581cb7f0b": { id: "amigo4", nombre: "Mami", saludo: "Bienvenida" },
-};
+let sesion = null; // carta ya descifrada; solo vive en memoria
 
 const formCodigo = document.getElementById("form-codigo");
 const inputCodigo = document.getElementById("input-codigo");
@@ -126,10 +129,16 @@ const errorCodigo = document.getElementById("error-codigo");
 
 formCodigo.addEventListener("submit", async (e) => {
   e.preventDefault();
-  errorCodigo.textContent = "";
-  const amigo = AMIGOS[await generarHash(inputCodigo.value)];
+  const codigo = inputCodigo.value;
+  if (!normalizar(codigo)) return;
 
-  if (!amigo) {
+  errorCodigo.textContent = "Abriendo…";
+  const resultados = await Promise.all(
+    Object.values(CARTAS_CIFRADAS).map((entrada) => descifrar(codigo, entrada))
+  );
+  const carta = resultados.find(Boolean);
+
+  if (!carta) {
     errorCodigo.textContent = "Ese no es el código… inténtalo otra vez";
     formCodigo.classList.remove("tiembla");
     void formCodigo.offsetWidth; // reinicia la animación
@@ -137,16 +146,118 @@ formCodigo.addEventListener("submit", async (e) => {
     return;
   }
 
-  sessionStorage.setItem("amigo", amigo.id);
-  document.getElementById("saludo").textContent = amigo.saludo;
-  document.getElementById("nombre-amigo").textContent = amigo.nombre;
+  errorCodigo.textContent = "";
+  sesion = carta;
+  document.getElementById("saludo").textContent = carta.saludo;
+  document.getElementById("nombre-amigo").textContent = carta.nombre;
   const avatar = document.getElementById("avatar-img");
   avatar.hidden = false;
-  avatar.src = `img/avatares/${amigo.id}.png`;
+  avatar.src = `img/avatares/${carta.id}.png`;
   inputCodigo.value = "";
   mostrarPantalla("bienvenida");
 });
 
 document.getElementById("btn-bienvenida").addEventListener("click", () => {
-  mostrarPantalla("carta"); // pantalla de la carta (pendiente)
+  mostrarPantalla("sobre");
+});
+
+/* ---------- Sobre y carta ---------- */
+const musica = document.getElementById("musica");
+const btnMusica = document.getElementById("btn-musica");
+
+document.getElementById("btn-sobre").addEventListener("click", (e) => {
+  const sobre = e.currentTarget;
+  const espera = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 550;
+  sobre.classList.add("abriendo");
+  // El navegador solo deja sonar música tras un clic, por eso se inicia aquí
+  abrirCarta(sesion, true);
+  setTimeout(() => {
+    mostrarPantalla("carta");
+    sobre.classList.remove("abriendo");
+  }, espera);
+});
+
+function abrirCarta(carta, conMusica) {
+  if (!carta) return;
+
+  // Texto
+  const texto = document.getElementById("texto-carta");
+  texto.replaceChildren(...carta.parrafos.map((t) => {
+    const p = document.createElement("p");
+    p.textContent = t;
+    return p;
+  }));
+
+  // Dibujo de ustedes
+  const retrato = document.getElementById("retrato");
+  retrato.hidden = false;
+  retrato.src = carta.retrato;
+
+  // Fotos de la carpeta
+  const galeria = document.getElementById("galeria");
+  if (carta.fotos.length === 0) {
+    const vacio = document.createElement("p");
+    vacio.className = "vacio";
+    vacio.textContent = "Aquí van a vivir nuestros recuerdos…";
+    galeria.replaceChildren(vacio);
+  } else {
+    galeria.replaceChildren(...carta.fotos.map((f) => {
+      const fig = document.createElement("figure");
+      const img = new Image();
+      img.src = f.src;
+      img.alt = f.pie || "Recuerdo";
+      img.loading = "lazy";
+      fig.appendChild(img);
+      if (f.pie) {
+        const cap = document.createElement("figcaption");
+        cap.textContent = f.pie;
+        fig.appendChild(cap);
+      }
+      return fig;
+    }));
+  }
+
+  // Personajes del fondo
+  document.getElementById("decor").replaceChildren(...carta.personajes.map((p) => {
+    const img = new Image();
+    img.src = p.src;
+    img.alt = "";
+    img.onerror = () => { img.hidden = true; };
+    img.style.setProperty("--x", p.x);
+    img.style.setProperty("--y", p.y);
+    img.style.setProperty("--w", p.ancho);
+    img.style.setProperty("animation-delay", `${-Math.random() * 4}s`);
+    return img;
+  }));
+
+  // Música
+  musica.pause();
+  btnMusica.hidden = !carta.cancion;
+  if (carta.cancion && conMusica) {
+    musica.src = carta.cancion;
+    musica.volume = 0.6;
+    musica.play()
+      .then(() => btnMusica.setAttribute("aria-pressed", "true"))
+      .catch(() => btnMusica.setAttribute("aria-pressed", "false"));
+  }
+}
+
+btnMusica.addEventListener("click", () => {
+  if (musica.paused) {
+    musica.play();
+    btnMusica.setAttribute("aria-pressed", "true");
+    btnMusica.setAttribute("aria-label", "Pausar música");
+  } else {
+    musica.pause();
+    btnMusica.setAttribute("aria-pressed", "false");
+    btnMusica.setAttribute("aria-label", "Reproducir música");
+  }
+});
+
+/* ---------- Carpeta de memorias ---------- */
+const dialogoMemorias = document.getElementById("dialogo-memorias");
+document.getElementById("btn-carpeta").addEventListener("click", () => dialogoMemorias.showModal());
+// Clic fuera de la tarjeta = cerrar
+dialogoMemorias.addEventListener("click", (e) => {
+  if (e.target === dialogoMemorias) dialogoMemorias.close();
 });
