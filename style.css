@@ -214,6 +214,7 @@ body {
 
 /* ---------- Memorias (fotos) ---------- */
 .memorias {
+  margin: auto;
   border: 0;
   border-radius: 10px;
   background: #f3e9d8;
