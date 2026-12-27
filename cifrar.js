@@ -9,6 +9,8 @@ const fs = require("fs");
 const crypto = require("crypto");
 const path = require("path");
 
+const CARPETA_SALIDA = "recuerdos-cifrados"; // un archivo de fotos cifrado por persona
+
 const ITERACIONES = 200000; // más iteraciones = más difícil adivinar, pero más lento en celulares
 const origen = process.argv[2] || "privado/cartas-privadas.json";
 
@@ -23,6 +25,9 @@ function leerFotos(carpeta, pies = {}) {
     .filter((a) => TIPOS[path.extname(a).toLowerCase()])
     .sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
   if (archivos.length === 0) throw new Error(`No hay imágenes en ${carpeta}`);
+  for (const nombre of Object.keys(pies)) {
+    if (!archivos.includes(nombre)) console.warn(`⚠ Pie sin foto: ${nombre} (en ${carpeta})`);
+  }
   return archivos.map((a) => ({
     src: `data:${TIPOS[path.extname(a).toLowerCase()]};base64,${fs.readFileSync(path.join(carpeta, a), "base64")}`,
     pie: pies[a] || "",
@@ -32,6 +37,17 @@ function leerFotos(carpeta, pies = {}) {
 const cartas = JSON.parse(fs.readFileSync(origen, "utf8"));
 const salida = {};
 const usados = new Set();
+
+for (const [id, { codigo }] of Object.entries(cartas)) {
+  if (normalizar(String(codigo ?? "")).includes("cambia-este")) {
+    console.error(`✗ ${id}: todavía tiene el código de ejemplo. Cámbialo en ${origen}`);
+    process.exit(1);
+  }
+}
+fs.mkdirSync(CARPETA_SALIDA, { recursive: true });
+for (const viejo of fs.readdirSync(CARPETA_SALIDA)) {
+  if (viejo.endsWith(".bin")) fs.unlinkSync(path.join(CARPETA_SALIDA, viejo));
+}
 
 for (const [id, { codigo, ...contenido }] of Object.entries(cartas)) {
   const clave = normalizar(String(codigo ?? ""));
@@ -49,11 +65,23 @@ for (const [id, { codigo, ...contenido }] of Object.entries(cartas)) {
     console.warn(`⚠ ${id}: código corto (${clave.length} caracteres), conviene que tenga 8 o más`);
   }
 
-  // "carpetaFotos" es opcional: sus imágenes se cifran dentro de la carta
+  // "carpetaFotos" es opcional: sus imágenes van cifradas en un archivo aparte
   const { carpetaFotos, pies, ...carta } = contenido;
   if (carpetaFotos) {
-    carta.fotos = [...(carta.fotos || []), ...leerFotos(carpetaFotos, pies)];
-    console.log(`  ${id}: ${carta.fotos.length} fotos`);
+    const fotos = leerFotos(carpetaFotos, pies);
+    // Clave al azar para las fotos; se guarda DENTRO de la carta cifrada
+    const llaveFotos = crypto.randomBytes(32);
+    const ivFotos = crypto.randomBytes(12);
+    const c = crypto.createCipheriv("aes-256-gcm", llaveFotos, ivFotos);
+    const binario = Buffer.concat([c.update(JSON.stringify(fotos), "utf8"), c.final(), c.getAuthTag()]);
+    fs.writeFileSync(path.join(CARPETA_SALIDA, `${id}.bin`), binario);
+    carta.album = {
+      archivo: `${CARPETA_SALIDA}/${id}.bin`,
+      llave: llaveFotos.toString("base64"),
+      iv: ivFotos.toString("base64"),
+      version: ivFotos.toString("hex"), // evita que el navegador use una copia vieja
+    };
+    console.log(`  ${id}: ${fotos.length} fotos (${(binario.length / 1e6).toFixed(1)} MB)`);
   }
 
   const salt = crypto.randomBytes(16);

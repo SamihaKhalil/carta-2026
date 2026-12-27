@@ -126,6 +126,63 @@ async function descifrar(codigo, { salt, iv, datos }) {
   }
 }
 
+// Descarga y descifra solo las fotos de la persona que entró
+async function cargarFotos({ archivo, llave, iv, version }) {
+  const respuesta = await fetch(`${archivo}?v=${version}`);
+  if (!respuesta.ok) throw new Error(`No se pudo descargar ${archivo}`);
+  const clave = await crypto.subtle.importKey("raw", deBase64(llave), "AES-GCM", false, ["decrypt"]);
+  const plano = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: deBase64(iv) }, clave, await respuesta.arrayBuffer()
+  );
+  return JSON.parse(new TextDecoder().decode(plano));
+}
+
+let fotosPendientes = null; // promesa con las fotos; empieza a bajar al entrar
+
+function pedirFotos(carta) {
+  const fijas = carta.fotos || [];
+  fotosPendientes = carta.album
+    ? cargarFotos(carta.album).then((fotos) => [...fijas, ...fotos])
+    : Promise.resolve(fijas);
+  fotosPendientes.catch(() => {}); // el error se muestra en la galería
+}
+
+function mensajeGaleria(texto) {
+  const p = document.createElement("p");
+  p.className = "vacio";
+  p.textContent = texto;
+  document.getElementById("galeria").replaceChildren(p);
+}
+
+async function mostrarFotos() {
+  const galeria = document.getElementById("galeria");
+  const pedido = fotosPendientes;
+  mensajeGaleria("Cargando recuerdos…");
+  try {
+    const fotos = await pedido;
+    if (pedido !== fotosPendientes) return; // entró otra persona mientras cargaba
+    if (fotos.length === 0) return mensajeGaleria("Aquí van a vivir nuestros recuerdos…");
+    galeria.replaceChildren(...fotos.map((f) => {
+      const fig = document.createElement("figure");
+      const img = new Image();
+      img.src = f.src;
+      img.alt = f.pie || "Recuerdo";
+      img.loading = "lazy";
+      fig.appendChild(img);
+      if (f.pie) {
+        const cap = document.createElement("figcaption");
+        cap.textContent = f.pie;
+        fig.appendChild(cap);
+      }
+      return fig;
+    }));
+  } catch {
+    if (pedido !== fotosPendientes) return;
+    mensajeGaleria("No se pudieron cargar. Cierra y vuelve a abrir la carpeta.");
+    pedirFotos(sesion); // reintenta para la próxima vez
+  }
+}
+
 let sesion = null; // carta ya descifrada; solo vive en memoria
 
 const formCodigo = document.getElementById("form-codigo");
@@ -153,6 +210,7 @@ formCodigo.addEventListener("submit", async (e) => {
 
   errorCodigo.textContent = "";
   sesion = carta;
+  pedirFotos(carta);
   document.getElementById("saludo").textContent = carta.saludo;
   document.getElementById("nombre-amigo").textContent = carta.nombre;
   const avatar = document.getElementById("avatar-img");
@@ -198,30 +256,6 @@ function abrirCarta(carta, conMusica) {
   retrato.hidden = false;
   retrato.src = carta.retrato;
 
-  // Fotos de la carpeta
-  const galeria = document.getElementById("galeria");
-  if (carta.fotos.length === 0) {
-    const vacio = document.createElement("p");
-    vacio.className = "vacio";
-    vacio.textContent = "Aquí van a vivir nuestros recuerdos…";
-    galeria.replaceChildren(vacio);
-  } else {
-    galeria.replaceChildren(...carta.fotos.map((f) => {
-      const fig = document.createElement("figure");
-      const img = new Image();
-      img.src = f.src;
-      img.alt = f.pie || "Recuerdo";
-      img.loading = "lazy";
-      fig.appendChild(img);
-      if (f.pie) {
-        const cap = document.createElement("figcaption");
-        cap.textContent = f.pie;
-        fig.appendChild(cap);
-      }
-      return fig;
-    }));
-  }
-
   // Personajes del fondo
   document.getElementById("decor").replaceChildren(...carta.personajes.map((p) => {
     const img = new Image();
@@ -261,7 +295,10 @@ btnMusica.addEventListener("click", () => {
 
 /* ---------- Carpeta de memorias ---------- */
 const dialogoMemorias = document.getElementById("dialogo-memorias");
-document.getElementById("btn-carpeta").addEventListener("click", () => dialogoMemorias.showModal());
+document.getElementById("btn-carpeta").addEventListener("click", () => {
+  dialogoMemorias.showModal();
+  mostrarFotos();
+});
 // Clic fuera de la tarjeta = cerrar
 dialogoMemorias.addEventListener("click", (e) => {
   if (e.target === dialogoMemorias) dialogoMemorias.close();
